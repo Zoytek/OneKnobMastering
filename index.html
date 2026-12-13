@@ -1,0 +1,708 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>One-Knob Master</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* layout: transport on top, knob beside the readout of what it did, reference and export below */
+:root{--bg:#e8ebee;--panel:#f7f8f9;--ink:#15191e;--dim:#58626d;--line:#cbd2d9;--accent:#0b6e8f;--on:#ffffff;--warn:#8a5300;--wave:#9aa5b0;
+--disp:'Archivo',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--panel:#1a1f25;--ink:#e9edf1;--dim:#98a4b0;--line:#303842;--accent:#4cc3e6;--on:#08151b;--warn:#f0b455;--wave:#56626e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111418;--panel:#1a1f25;--ink:#e9edf1;--dim:#98a4b0;--line:#303842;--accent:#4cc3e6;--on:#08151b;--warn:#f0b455;--wave:#56626e;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--disp)}
+main{max-width:940px;margin:auto;padding-block:24px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+h1{font-size:28px;font-stretch:118%;font-weight:750;margin:0;letter-spacing:-.01em}
+h2{font-size:15px;margin:0;font-weight:700}
+p{margin:0}.dim{color:var(--dim);font-size:13px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.spread{justify-content:space-between}
+button,.file,select{font:600 14px var(--disp);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer}
+select option{background:var(--panel)}
+button:hover,.file:hover{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button.primary,.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button:focus-visible,select:focus-visible,.file:focus-within,#knob:focus-visible,#wave:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:4px 0 0 4px;margin:0}.seg button:last-child{border-radius:0 4px 4px 0}
+#wave{width:100%;height:88px;display:block;margin-block:12px;cursor:pointer;touch-action:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.desk{display:grid;grid-template-columns:300px 1fr;gap:14px}
+.knobbox{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+#knob{width:230px;height:230px;touch-action:none;cursor:ns-resize;border-radius:50%;user-select:none}
+#knob .track{fill:none;stroke:var(--line);stroke-width:8}#knob .val{fill:none;stroke:var(--accent);stroke-width:8}
+#knob .cap{fill:var(--bg);stroke:var(--line);stroke-width:2}#knob .tick{stroke:var(--ink);stroke-width:4;stroke-linecap:round}
+#knob text{fill:var(--ink);font:500 34px var(--mono);text-anchor:middle}
+#status{min-height:21px;font-size:13px;color:var(--accent)}
+table{width:100%;border-collapse:collapse;margin-block:6px 14px}
+td,th{padding:6px 0;border-bottom:1px solid var(--line);text-align:right;font:14px var(--mono);font-variant-numeric:tabular-nums}
+th{font:600 12px var(--disp);color:var(--dim)}td:first-child,th:first-child{text-align:left;font-family:var(--disp)}
+#eq{width:100%;height:130px;display:block}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 18px;margin-top:10px}
+.m div:first-child{display:flex;justify-content:space-between;font-size:13px}
+.bar{height:5px;background:var(--line);margin-top:3px}.bar i{display:block;height:100%;width:0;background:var(--accent)}
+#notes{margin:12px 0 0;padding-left:18px;color:var(--warn);font-size:13px}#notes:empty{display:none}
+#error{border-color:var(--warn);color:var(--warn)}
+@media (max-width:720px){.desk{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<header class="row spread">
+  <div><h1>One-Knob Master</h1><p class="dim">Your audio is processed on this device and is never uploaded.</p></div>
+  <label class="file">Load your mix<input type="file" id="mixFile" accept="audio/*,.wav,.flac,.mp3,.m4a,.aif,.aiff,.ogg"></label>
+</header>
+<section id="error" role="alert" hidden></section>
+<section>
+  <div class="row spread"><div style="min-width:0;overflow-wrap:anywhere"><h2 id="name">Demo loop</h2><p class="dim" id="meta">Synthesised example, so you can try the controls.</p></div>
+  <span class="mono" id="time">0:00 / 0:00</span></div>
+  <canvas id="wave" tabindex="0" role="slider" aria-label="Playback position. Left and right arrows seek." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+  <div class="row spread">
+    <div class="row"><button id="play" class="primary" disabled>Play</button>
+      <div class="seg" role="group" aria-label="Compare"><button id="hearA" aria-pressed="false">Original</button><button id="hearB" aria-pressed="true">Mastered</button></div></div>
+    <label class="row dim"><input type="checkbox" id="match" checked> Match loudness when comparing</label>
+  </div>
+</section>
+<div class="desk">
+  <section class="knobbox">
+    <h2>Polish</h2>
+    <svg id="knob" viewBox="0 0 200 200" role="slider" tabindex="0" aria-label="Polish" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+      <path class="track" d="M43.4 156.6 A80 80 0 1 1 156.6 156.6"/><path class="val" id="arc"/>
+      <circle class="cap" cx="100" cy="100" r="62"/><line class="tick" id="tick" x1="100" y1="46" x2="100" y2="60"/>
+      <text id="knobText" x="100" y="113">50</text>
+    </svg>
+    <p class="dim">Drag up or down, or use the arrow keys. Double-click for 50.</p>
+    <div class="seg" role="group" aria-label="Loudness"><button data-style="gentle" aria-pressed="false">Gentle</button><button data-style="balanced" aria-pressed="true">Balanced</button><button data-style="loud" aria-pressed="false">Loud</button></div>
+    <p class="dim" id="styleHint"></p>
+    <p id="status" role="status">Preparing the demo</p>
+  </section>
+  <section>
+    <h2>What changed</h2>
+    <div style="overflow-x:auto"><table><thead><tr><th>Measurement</th><th>Original</th><th>Mastered</th></tr></thead><tbody>
+      <tr><td>Loudness, LUFS</td><td id="l0">–</td><td id="l1">–</td></tr>
+      <tr><td>True peak, dBTP</td><td id="t0">–</td><td id="t1">–</td></tr>
+      <tr><td>Peak-to-loudness, dB</td><td id="p0">–</td><td id="p1">–</td></tr></tbody></table></div>
+    <p class="dim">Tonal EQ, ±3 dB scale. A subsonic filter is included.</p>
+    <canvas id="eq" role="img" aria-label="EQ curve"></canvas>
+    <div class="meters" id="meters"></div>
+    <ul id="notes"></ul>
+  </section>
+</div>
+<section class="row spread">
+  <div style="min-width:0;flex:1 1 260px;overflow-wrap:anywhere"><h2>Reference track <span class="dim">(optional)</span></h2><p class="dim" id="refInfo">Load a released song to steer tone and dynamics towards it. The knob sets how far.</p></div>
+  <div class="row"><label class="file">Load reference<input type="file" id="refFile" accept="audio/*,.wav,.flac,.mp3,.m4a,.aif,.aiff,.ogg"></label><button id="refClear" hidden>Remove reference</button></div>
+</section>
+<section class="row spread">
+  <div style="min-width:0;flex:1 1 260px"><h2>Export</h2><p class="dim" id="exportInfo">WAV at the sample rate shown above.</p></div>
+  <div class="row"><select id="bits" aria-label="Bit depth"><option value="24">24-bit</option><option value="16">16-bit</option></select><button id="export" class="primary" disabled>Export master</button></div>
+</section>
+</main>
+<script id="engine">
+(function (root) {
+'use strict';
+const CEIL_DB = -1, LIMIT_DB = -1.1;
+const db = x => 20 * Math.log10(Math.max(x, 1e-12));
+const lin = d => Math.pow(10, d / 20);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+/* ---------- biquads (RBJ) ---------- */
+function biquad(type, f, sr, q, g) {
+  const w = 2 * Math.PI * Math.min(f, sr * 0.45) / sr, c = Math.cos(w), s = Math.sin(w);
+  const al = s / (2 * q), A = Math.pow(10, (g || 0) / 40), r = 2 * Math.sqrt(A) * al;
+  let b0, b1, b2, a0, a1, a2;
+  if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = b0; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = b0; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else if (type === 'peak') { b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; }
+  else {
+    const k = type === 'ls' ? 1 : -1;
+    b0 = A * ((A + 1) - k * (A - 1) * c + r); b1 = k * 2 * A * ((A - 1) - k * (A + 1) * c);
+    b2 = A * ((A + 1) - k * (A - 1) * c - r); a0 = (A + 1) + k * (A - 1) * c + r;
+    a1 = -k * 2 * ((A - 1) + k * (A + 1) * c); a2 = (A + 1) + k * (A - 1) * c - r;
+  }
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+function filt(x, k, out) {
+  const y = out || new Float32Array(x.length); const [b0, b1, b2, a1, a2] = k;
+  let z1 = 0, z2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i], o = b0 * v + z1;
+    z1 = b1 * v - a1 * o + z2; z2 = b2 * v - a2 * o; y[i] = o;
+  }
+  return y;
+}
+/* Linkwitz-Riley 4th order split; low + high is allpass */
+function split(x, f, sr) {
+  const l = biquad('lp', f, sr, Math.SQRT1_2), h = biquad('hp', f, sr, Math.SQRT1_2);
+  return [filt(filt(x, l), l), filt(filt(x, h), h)];
+}
+
+/* ---------- loudness, ITU-R BS.1770 ---------- */
+function kCoeffs(sr) {
+  let f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+  let K = Math.tan(Math.PI * f0 / sr), Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+  let a0 = 1 + K / Q + K * K;
+  const s1 = [(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0];
+  f0 = 38.13547087602444; Q = 0.5003270373238773; K = Math.tan(Math.PI * f0 / sr); a0 = 1 + K / Q + K * K;
+  const s2 = [1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0];
+  return [s1, s2];
+}
+function loudness(ch, sr) {
+  const [s1, s2] = kCoeffs(sr), n = ch[0].length, hop = Math.round(sr * 0.1);
+  const nh = Math.max(1, Math.floor(n / hop)), e = new Float64Array(nh);
+  for (const c of ch) {
+    const y = filt(filt(c, s1), s2);
+    for (let h = 0; h < nh; h++) { let s = 0; for (let i = h * hop, end = Math.min(n, i + hop); i < end; i++) s += y[i] * y[i]; e[h] += s / hop; }
+  }
+  const blocks = [];
+  for (let h = 0; h + 4 <= nh; h++) blocks.push((e[h] + e[h + 1] + e[h + 2] + e[h + 3]) / 4);
+  if (!blocks.length) blocks.push(e.reduce((a, b) => a + b, 0) / nh);
+  const L = p => -0.691 + 10 * Math.log10(Math.max(p, 1e-20));
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const abs = blocks.filter(p => L(p) > -70);
+  if (!abs.length) return -70;
+  const gate = L(mean(abs)) - 10;
+  return L(mean(abs.filter(p => L(p) > gate)));
+}
+
+/* ---------- true peak: windowed-sinc oversampling ---------- */
+function phases(os, half) {
+  const out = [];
+  for (let p = 1; p < os; p++) {
+    const h = new Float64Array(half * 2); let sum = 0;
+    for (let k = 0; k < half * 2; k++) {
+      const t = k - half + 1 - p / os, u = t / half;
+      const w = 0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u);
+      h[k] = Math.sin(Math.PI * t) / (Math.PI * t) * w; sum += h[k];
+    }
+    for (let k = 0; k < h.length; k++) h[k] /= sum;
+    out.push(h);
+  }
+  return out;
+}
+/* peak[i] = largest magnitude from sample i up to (not including) i+1, across channels */
+function peakTrack(ch, os, half, floor) {
+  const n = ch[0].length, pk = new Float32Array(n), ph = phases(os, half);
+  for (const x of ch) {
+    for (let i = 0; i < n; i++) {
+      let m = Math.abs(x[i]);
+      /* with a floor, skip stretches too quiet to set the overall maximum */
+      if (floor && m < floor && !(i + 1 < n && Math.abs(x[i + 1]) >= floor)) { /* sample value only */ }
+      else if (i >= half - 1 && i + half < n) {
+        for (let p = 0; p < ph.length; p++) {
+          const h = ph[p]; let s = 0;
+          for (let k = 0, j = i - half + 1; k < h.length; k++, j++) s += h[k] * x[j];
+          if (s < 0) s = -s; if (s > m) m = s;
+        }
+      } else {
+        for (let p = 0; p < ph.length; p++) {
+          const h = ph[p]; let s = 0;
+          for (let k = 0, j = i - half + 1; k < h.length; k++, j++) if (j >= 0 && j < n) s += h[k] * x[j];
+          if (s < 0) s = -s; if (s > m) m = s;
+        }
+      }
+      if (m > pk[i]) pk[i] = m;
+    }
+  }
+  return pk;
+}
+const maxOf = a => { let m = 0; for (let i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return m; };
+function truePeakDb(ch) {
+  let s = 0; for (const x of ch) for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > s) s = v; }
+  return db(maxOf(peakTrack(ch, 8, 16, s * 0.45)));
+}
+
+/* ---------- spectrum ---------- */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const p = i + k, q = p + len / 2, vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr;
+        re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+const BANDS = [
+  { key: 'low', lo: 30, hi: 150 }, { key: 'mud', lo: 200, hi: 450 }, { key: 'mid', lo: 500, hi: 2000 },
+  { key: 'harsh', lo: 2500, hi: 5000 }, { key: 'air', lo: 8000, hi: 16000 }];
+/* energy per octave, dB relative to the mid band */
+function bandLevels(ch, sr) {
+  const N = 8192, n = ch[0].length, acc = new Float64Array(N / 2);
+  const frames = Math.max(1, Math.min(600, Math.floor(n / (N / 2)) - 1));
+  const step = Math.max(1, Math.floor((n - N) / frames));
+  for (let f = 0; f < frames; f++) {
+    for (const c of ch) {
+      const re = new Float64Array(N), im = new Float64Array(N), o = f * step;
+      for (let i = 0; i < N && o + i < n; i++) re[i] = c[o + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+      fft(re, im);
+      for (let k = 0; k < N / 2; k++) acc[k] += re[k] * re[k] + im[k] * im[k];
+    }
+  }
+  const lv = {};
+  for (const b of BANDS) {
+    let s = 0;
+    for (let k = Math.ceil(b.lo * N / sr); k <= Math.min(N / 2 - 1, Math.floor(b.hi * N / sr)); k++) s += acc[k];
+    lv[b.key] = 10 * Math.log10(s / Math.log2(b.hi / b.lo) + 1e-20);
+  }
+  const m = lv.mid; for (const k in lv) lv[k] -= m;
+  return lv;
+}
+
+function stereoStats(ch, sr) {
+  const [L, R] = ch, n = L.length, M = new Float32Array(n), S = new Float32Array(n);
+  let lr = 0, ll = 0, rr = 0;
+  for (let i = 0; i < n; i++) { M[i] = (L[i] + R[i]) / 2; S[i] = (L[i] - R[i]) / 2; lr += L[i] * R[i]; ll += L[i] * L[i]; rr += R[i] * R[i]; }
+  const hp = biquad('hp', 2000, sr, Math.SQRT1_2);
+  const mh = filt(M, hp), sh = filt(S, hp); let em = 0, es = 0;
+  for (let i = 0; i < n; i++) { em += mh[i] * mh[i]; es += sh[i] * sh[i]; }
+  return { corr: ll && rr ? lr / Math.sqrt(ll * rr) : 1, highWidthDb: 10 * Math.log10((es + 1e-20) / (em + 1e-20)) };
+}
+
+function analyse(ch, sr) {
+  const lufs = loudness(ch, sr), pk = peakTrack(ch, 4, 12), tp = db(maxOf(pk));
+  return Object.assign({ lufs, truePeak: tp, plr: tp - lufs, bands: bandLevels(ch, sr), silent: tp < -60 }, stereoStats(ch, sr));
+}
+
+/* ---------- tonal plan ---------- */
+const TARGET = { low: 5, mud: 2.5, harsh: -4, air: -9 };
+const TOL = { low: 3, mud: 2, harsh: 2, air: 3 };
+const EQ_LIMIT = 2, EQ_TOTAL = 5;
+function planEq(a, ref, amt) {
+  const g = {};
+  for (const k in TARGET) {
+    let move;
+    if (ref) {
+      const d = ref.bands[k] - a.bands[k];
+      move = Math.sign(d) * Math.max(0, Math.abs(d) - 0.5) * 0.7;
+    } else {
+      const d = a.bands[k] - TARGET[k], over = Math.sign(d) * Math.max(0, Math.abs(d) - TOL[k]);
+      move = -over * 0.6;
+      move = k === 'air' ? Math.max(0, move) : Math.min(0, move); /* auto: trim build-up, lift dull top */
+    }
+    g[k] = clamp(move, -EQ_LIMIT, EQ_LIMIT) * Math.min(1, amt * 1.6);
+  }
+  const total = Object.values(g).reduce((s, v) => s + Math.abs(v), 0);
+  if (total > EQ_TOTAL) for (const k in g) g[k] *= EQ_TOTAL / total;
+  return g;
+}
+function eqChain(g, sr) {
+  return [biquad('ls', 120, sr, Math.SQRT1_2, g.low), biquad('peak', 300, sr, 0.9, g.mud),
+          biquad('peak', 3500, sr, 1.0, g.harsh), biquad('hs', 8000, sr, Math.SQRT1_2, g.air)];
+}
+function responseDb(chain, f, sr) {
+  const w = 2 * Math.PI * f / sr; let d = 0;
+  for (const [b0, b1, b2, a1, a2] of chain) {
+    const nr = b0 + b1 * Math.cos(w) + b2 * Math.cos(2 * w), ni = -b1 * Math.sin(w) - b2 * Math.sin(2 * w);
+    const dr = 1 + a1 * Math.cos(w) + a2 * Math.cos(2 * w), di = -a1 * Math.sin(w) - a2 * Math.sin(2 * w);
+    d += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+  }
+  return d;
+}
+
+/* ---------- compressors ---------- */
+const coef = (ms, sr) => Math.exp(-1 / (ms * 0.001 * sr));
+/* level in dB from a linked RMS detector */
+function detector(sig, sr, ms) {
+  const n = sig[0].length, out = new Float32Array(n), a = coef(ms, sr); let p = 0;
+  for (let i = 0; i < n; i++) {
+    let s = 0; for (const c of sig) s += c[i] * c[i];
+    p = a * p + (1 - a) * s / sig.length; out[i] = 10 * Math.log10(p + 1e-12);
+  }
+  return out;
+}
+function grCurve(level, thr, ratio, knee, maxGr, sr, att, rel) {
+  const n = level.length, g = new Float32Array(n), aa = coef(att, sr), ar = coef(rel, sr), slope = 1 - 1 / ratio; let s = 0;
+  for (let i = 0; i < n; i++) {
+    const o = level[i] - thr;
+    let t = o <= -knee / 2 ? 0 : o >= knee / 2 ? o * slope : slope * (o + knee / 2) * (o + knee / 2) / (2 * knee);
+    if (t > maxGr) t = maxGr;
+    const a = t > s ? aa : ar; s = a * s + (1 - a) * t; g[i] = s;
+  }
+  return g;
+}
+function percentile(a, p) {
+  const step = Math.max(1, Math.floor(a.length / 40000)), s = [];
+  for (let i = 0; i < a.length; i += step) s.push(a[i]);
+  s.sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))];
+}
+/* choose the threshold so the loud parts (95th percentile) reach the target reduction */
+function calibrated(level, target, ratio, maxGr, sr, att, rel) {
+  let lo = -70, hi = 6;
+  const D = 8, small = new Float32Array(Math.ceil(level.length / D));
+  for (let i = 0; i < small.length; i++) small[i] = level[i * D];
+  for (let it = 0; it < 12; it++) {
+    const t = (lo + hi) / 2, g = grCurve(small, t, ratio, 6, maxGr, sr / D, att, rel);
+    if (percentile(g, 0.95) > target) lo = t; else hi = t;
+  }
+  return grCurve(level, (lo + hi) / 2, ratio, 6, maxGr, sr, att, rel);
+}
+
+/* ---------- limiter ---------- */
+function limiterGain(pk, gain, sr) {
+  const n = pk.length, ceil = lin(LIMIT_DB), W = Math.max(8, Math.round(sr * 0.003));
+  const req = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = Math.max(pk[i], i ? pk[i - 1] : 0) * gain; req[i] = p > ceil ? ceil / p : 1;
+  }
+  /* minimum over [i, i+W] */
+  const held = new Float32Array(n), q = new Int32Array(n); let h = 0, t = 0, next = 0;
+  for (let i = 0; i < n; i++) {
+    while (next < n && next <= i + W) { while (t > h && req[q[t - 1]] >= req[next]) t--; q[t++] = next++; }
+    while (q[h] < i) h++;
+    held[i] = req[q[h]];
+  }
+  const ar = coef(80, sr); let s = held[0];
+  for (let i = 0; i < n; i++) { s = held[i] < s ? held[i] : ar * s + (1 - ar) * held[i]; held[i] = s; }
+  /* moving average over the previous W samples gives a smooth, still-safe attack */
+  const out = new Float32Array(n); let sum = held[0] * (W + 1);
+  for (let i = 0; i < n; i++) { sum += held[i] - held[Math.max(0, i - W - 1)]; out[i] = Math.min(1, sum / (W + 1)); }
+  return out;
+}
+
+/* ---------- full chain ---------- */
+const STYLES = { gentle: { lufs: -14, budget: 2 }, balanced: { lufs: -11, budget: 3.5 }, loud: { lufs: -9, budget: 5 } };
+
+function process(input, sr, a, opts, progress) {
+  const amt = clamp(opts.amount, 0, 1), ref = opts.reference || null, style = STYLES[opts.style] || STYLES.balanced;
+  const say = progress || (() => {});
+  if (amt === 0 || a.silent) {
+    return { channels: input.map(c => c.slice()), report: { bypass: true, lufs: a.lufs, truePeak: truePeakDb(input), plr: a.plr, eq: { low: 0, mud: 0, harsh: 0, air: 0 }, glue: 0, bass: 0, width: 0, limit: 0, gain: 0, notes: [a.silent ? 'The file is close to silent, so nothing was processed.' : 'Polish is at zero. The audio is untouched, and peak protection is off.'] } };
+  }
+  const notes = [], n = input[0].length;
+  say('Balancing tone');
+  const eq = planEq(a, ref, amt), chain = eqChain(eq, sr);
+  /* subsonic filter moves up gently with the knob */
+  chain.unshift(biquad('hp', 10 + 16 * amt, sr, Math.SQRT1_2));
+  let ch = input.map(c => { let y = Float32Array.from(c); for (const k of chain) filt(y, k, y); return y; });
+
+  say('Tightening low end');
+  const bands = ch.map(c => split(c, 120, sr));
+  const lows = bands.map(b => b[0]);
+  const excess = clamp((a.bands.low - TARGET.low) / 6, 0, 1);
+  const bassTarget = amt * (0.8 + 1.2 * excess);
+  const bassGr = calibrated(detector(lows, sr, 25), bassTarget, 2.5, 3, sr, 25, 160);
+  ch = bands.map(([lo, hi]) => { const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = lo[i] * lin(-bassGr[i]) + hi[i]; return y; });
+  const bassMeter = percentile(bassGr, 0.95);
+
+  say('Gluing the mix');
+  const sc = ch.map(c => filt(c, biquad('hp', 90, sr, Math.SQRT1_2)));
+  let glueTarget = 1.5 * Math.min(1.34, amt * 2);
+  if (ref) glueTarget *= clamp(1 + (a.plr - ref.plr) / 12, 0.5, 1.3);
+  if (a.plr < 9) { glueTarget *= 0.4; notes.push('Your mix is already dense, so compression is reduced.'); }
+  glueTarget = Math.min(2, glueTarget);
+  const glue = calibrated(detector(sc, sr, 10), glueTarget, 2, 3, sr, 20, 150);
+  for (const c of ch) for (let i = 0; i < n; i++) c[i] *= lin(-glue[i]);
+  const glueMeter = percentile(glue, 0.95);
+
+  say('Setting stereo image');
+  const M = new Float32Array(n), S = new Float32Array(n);
+  for (let i = 0; i < n; i++) { M[i] = (ch[0][i] + ch[1][i]) / 2; S[i] = (ch[0][i] - ch[1][i]) / 2; }
+  let width = 1.8 * amt * clamp((-6 - a.highWidthDb) / 6, 0, 1);
+  if (a.corr < 0.3) { width = 0; notes.push('Left and right have low correlation, so no width was added.'); }
+  if (a.highWidthDb < -40) width = 0;
+  const ms = split(M, 100, sr), ss = split(S, 100, sr);
+  /* mid gets the matching allpass; side keeps only what is above the crossover */
+  for (let i = 0; i < n; i++) M[i] = ms[0][i] + ms[1][i];
+  const side = filt(ss[1], biquad('hs', 2500, sr, Math.SQRT1_2, width));
+  for (let i = 0; i < n; i++) { ch[0][i] = M[i] + side[i]; ch[1][i] = M[i] - side[i]; }
+
+  say('Setting loudness');
+  const pk = peakTrack(ch, 4, 12), pre = loudness(ch, sr);
+  /* loud-peak level: 99.5th percentile of 10 ms peaks, so one stray spike does not decide */
+  const w = Math.round(sr * 0.01), blocks = new Float32Array(Math.ceil(n / w));
+  for (let i = 0; i < n; i++) { const b = (i / w) | 0; if (pk[i] > blocks[b]) blocks[b] = pk[i]; }
+  const loudPeak = db(percentile(blocks, 0.995));
+  let target = style.lufs;
+  if (ref) target = clamp(ref.lufs, -16, -8);
+  const wanted = a.lufs + Math.max(0, target - a.lufs) * Math.min(1, amt * 1.6);
+  let budget = style.budget * Math.min(1, 0.4 + amt * 1.2);
+  if (a.plr < 9) budget = Math.min(budget, 1);
+  const maxGain = LIMIT_DB - loudPeak + budget;
+  let gain = Math.min(wanted - pre, maxGain);
+  let limit, out, lufs;
+  for (let pass = 0; pass < 2; pass++) {
+    const g = lin(gain); limit = limiterGain(pk, g, sr);
+    out = ch.map(c => { const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = c[i] * g * limit[i]; return y; });
+    lufs = loudness(out, sr);
+    const short = wanted - lufs;
+    if (pass || Math.abs(short) < 0.2 || (short > 0 && gain >= maxGain - 0.01)) break;
+    gain = Math.min(maxGain, gain + short);
+  }
+  if (wanted - lufs > 0.7) notes.push('Loudness stopped ' + (wanted - lufs).toFixed(1) + ' LU short of the target to protect punch.');
+  if (lufs < a.lufs - 1) notes.push('The master is quieter than your mix. Its peaks are too hot to keep that level under -1 dBTP without heavy limiting. A mix with more headroom will do better.');
+  if (a.lufs >= target) notes.push('Your mix already meets this loudness target, so no loudness was added.');
+
+  say('Checking true peaks');
+  let tp = truePeakDb(out);
+  if (tp > CEIL_DB - 0.02) {
+    const trim = CEIL_DB - 0.05 - tp, t = lin(trim);
+    for (const c of out) for (let i = 0; i < n; i++) c[i] *= t;
+    tp += trim; lufs += trim; gain += trim;
+  }
+  let deepest = 1; for (let i = 0; i < n; i++) if (limit[i] < deepest) deepest = limit[i];
+  return { channels: out, report: { bypass: false, lufs, truePeak: tp, plr: tp - lufs, eq, glue: glueMeter, bass: bassMeter, width, limit: -db(deepest), gain, notes } };
+}
+
+root.Mastering = { analyse, process, loudness, truePeakDb, bandLevels, eqChain, responseDb, split, biquad, filt, CEIL_DB };
+})(typeof self !== 'undefined' ? self : globalThis);
+
+</script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const HINT = {gentle:'Aims for about -14 LUFS at higher Polish settings.', balanced:'Aims for about -11 LUFS at higher Polish settings.', loud:'Aims for about -9 LUFS at higher Polish settings.'};
+const S = {amount:.5, style:'balanced', mix:null, out:null, report:null, ref:null, hear:'B', dirty:false, busy:false, loading:false, playing:false, pos:0};
+
+/* ---------- worker, with a main-thread fallback ---------- */
+function engineHost() {
+  const store = {};
+  return (msg, progress) => {
+    const M = self.Mastering;
+    if (msg.type === 'analyse') { const a = M.analyse(msg.channels, msg.sr); if (msg.keep) store.mix = {channels:msg.channels, sr:msg.sr, a}; return {analysis:a}; }
+    const r = M.process(store.mix.channels, store.mix.sr, store.mix.a, msg.opts, progress);
+    return r;
+  };
+}
+let call;
+(function setup() {
+  const waiting = new Map(); let seq = 0, worker = null, local = null;
+  const useLocal = () => { local = engineHost(); };
+  try {
+    const src = $('engine').textContent + '\nconst handle=(' + engineHost.toString() + ')();onmessage=e=>{const{id,msg}=e.data;try{const r=handle(msg,s=>postMessage({id,step:s}));postMessage({id,result:r},r.channels?r.channels.map(c=>c.buffer):[])}catch(err){postMessage({id,error:String(err.message||err)})}};';
+    worker = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})));
+    worker.onmessage = e => { const w = waiting.get(e.data.id); if (!w) return; if (e.data.step) return w.progress && w.progress(e.data.step); waiting.delete(e.data.id); e.data.error ? w.reject(new Error(e.data.error)) : w.resolve(e.data.result); };
+    worker.onerror = () => { waiting.forEach(w => w.reject(new Error('The audio engine stopped. The file may be too large for this device. Reload the page and try a shorter file.'))); waiting.clear(); };
+  } catch (e) { useLocal(); }
+  call = (msg, progress) => new Promise((resolve, reject) => {
+    if (local) return setTimeout(() => { try { resolve(local(msg, progress)); } catch (e) { reject(e); } }, 30);
+    const id = ++seq; waiting.set(id, {resolve, reject, progress}); worker.postMessage({id, msg});
+  });
+})();
+
+function fail(text) { $('error').textContent = text; $('error').hidden = !text; }
+
+/* ---------- processing queue: only the newest settings are rendered ---------- */
+async function pump() {
+  if (S.busy || S.loading || !S.mix || !S.dirty) return;
+  S.busy = true; S.dirty = false;
+  const mix = S.mix;
+  try {
+    const r = await call({type:'process', opts:{amount:S.amount, style:S.style, reference:S.ref}}, step => $('status').textContent = step + '…');
+    if (mix === S.mix && !S.dirty) {
+      S.out = r.channels; S.report = r.report; render(); $('status').textContent = '';
+      buffers.B = null; if (S.playing) start(position());
+    }
+  } catch (e) { fail(e.message); $('status').textContent = ''; }
+  S.busy = false; ready(); pump();
+}
+function ready() {
+  const ok = S.out && !S.dirty && !S.busy && !S.loading;
+  $('export').disabled = !ok; $('play').disabled = !S.out || S.loading;
+}
+let timer;
+function changed(delay) { S.dirty = true; $('status').textContent = 'Settings changed…'; ready(); clearTimeout(timer); timer = setTimeout(pump, delay); }
+
+/* ---------- loading ---------- */
+function sniffRate(buf) {
+  const v = new DataView(buf), tag = (o) => String.fromCharCode(...new Uint8Array(buf, o, 4));
+  if (buf.byteLength < 44) return 44100;
+  if (tag(0) === 'RIFF') for (let o = 12; o + 16 <= buf.byteLength;) { const len = v.getUint32(o + 4, true); if (tag(o) === 'fmt ') return v.getUint32(o + 12, true); o += 8 + len + (len & 1); }
+  if (tag(0) === 'fLaC') return (v.getUint8(18) << 12) | (v.getUint8(19) << 4) | (v.getUint8(20) >> 4);
+  return 44100;
+}
+async function decode(file) {
+  if (file.size > 400e6) throw new Error('That file is over 400 MB. Try a shorter or smaller file.');
+  const buf = await file.arrayBuffer(); let sr = sniffRate(buf), audio;
+  if (!(sr >= 8000 && sr <= 192000)) sr = 44100;
+  try { audio = await new OfflineAudioContext(2, 1, sr).decodeAudioData(buf); }
+  catch (e) { throw new Error('This browser could not read ' + file.name + '. Export it as a WAV file and load that.'); }
+  if (audio.numberOfChannels > 2) throw new Error('Surround files are not supported. Load a mono or stereo mix.');
+  if (audio.duration > 720) throw new Error('Files longer than 12 minutes are not supported.');
+  if (audio.duration < 1) throw new Error('Load a file at least one second long.');
+  const L = audio.getChannelData(0).slice(), R = audio.numberOfChannels > 1 ? audio.getChannelData(1).slice() : L.slice();
+  return {channels:[L, R], sr};
+}
+async function setMix(m, name, note) {
+  stop(); S.loading = true; S.out = S.report = null; ready();
+  $('status').textContent = 'Listening to your whole mix…';
+  const {analysis} = await call({type:'analyse', channels:m.channels, sr:m.sr, keep:true});
+  S.mix = Object.assign(m, {a:analysis, name}); S.pos = 0; buffers.A = buffers.B = null;
+  $('name').textContent = name; $('meta').textContent = note;
+  $('exportInfo').textContent = 'WAV, ' + (m.sr / 1000) + ' kHz, stereo.';
+  S.loading = false; clearTimeout(timer); S.dirty = true; pump();
+}
+$('mixFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || S.loading) return; fail('');
+  try { $('status').textContent = 'Reading the file…'; const m = await decode(f); await setMix(m, f.name, 'Your mix, ' + clock(m.channels[0].length / m.sr) + '. Longer tracks take longer to process.'); }
+  catch (err) { S.loading = false; $('status').textContent = ''; fail(err.message); ready(); }
+};
+$('refFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; fail('');
+  try {
+    $('refInfo').textContent = 'Analysing the reference…';
+    const m = await decode(f), {analysis} = await call({type:'analyse', channels:m.channels, sr:m.sr});
+    if (analysis.silent) throw new Error('The reference file is close to silent. Load a different one.');
+    S.ref = analysis; $('refInfo').textContent = f.name + ': ' + analysis.lufs.toFixed(1) + ' LUFS. Matching stays within the same safety limits, so it moves towards the reference and may not reach it.';
+    $('refClear').hidden = false; changed(0);
+  } catch (err) { $('refInfo').textContent = S.ref ? 'The previous reference is still in use.' : 'No reference loaded.'; fail(err.message); }
+};
+$('refClear').onclick = () => { S.ref = null; $('refClear').hidden = true; $('refInfo').textContent = 'No reference loaded.'; changed(0); };
+
+/* ---------- playback: both versions run in step and the toggle swaps gains ---------- */
+let ctx, nodes = null, t0 = 0, off0 = 0; const buffers = {A:null, B:null};
+const duration = () => S.mix ? S.mix.channels[0].length / S.mix.sr : 0;
+const position = () => S.playing ? (off0 + Math.max(0, ctx.currentTime - t0)) % duration() : S.pos;
+function buffer(ch) { const b = ctx.createBuffer(2, ch[0].length, S.mix.sr); b.copyToChannel(ch[0], 0); b.copyToChannel(ch[1], 1); return b; }
+function gains() {
+  const a = S.mix.a.lufs, b = S.report.lufs, m = $('match').checked && !S.mix.a.silent ? Math.min(a, b) : null;
+  return {A: m === null ? 1 : Math.pow(10, (m - a) / 20), B: m === null ? 1 : Math.pow(10, (m - b) / 20)};
+}
+function halt() { if (nodes) for (const k in nodes) { try { nodes[k].src.stop(); } catch (e) {} nodes[k].g.disconnect(); } nodes = null; }
+function start(at) {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+  halt(); buffers.A = buffers.A || buffer(S.mix.channels); buffers.B = buffers.B || buffer(S.out);
+  const when = ctx.currentTime + .03, g = gains(); nodes = {};
+  for (const k of ['A','B']) { const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buffers[k]; src.loop = true; gn.gain.value = k === S.hear ? g[k] : 0; src.connect(gn).connect(ctx.destination); src.start(when, at); nodes[k] = {src, g:gn}; }
+  t0 = when; off0 = at; S.playing = true; $('play').textContent = 'Pause'; tickFrame();
+}
+function mixGains() { if (!nodes || !S.report) return; const g = gains(); for (const k in nodes) nodes[k].g.gain.setTargetAtTime(k === S.hear ? g[k] : 0, ctx.currentTime, .008); }
+function stop() { if (S.playing) S.pos = position(); S.playing = false; halt(); $('play').textContent = 'Play'; }
+$('play').onclick = () => { if (S.playing) { stop(); drawWave(); } else start(S.pos); };
+for (const k of ['A','B']) $('hear' + k).onclick = () => { S.hear = k; $('hearA').setAttribute('aria-pressed', k === 'A'); $('hearB').setAttribute('aria-pressed', k === 'B'); mixGains(); drawWave(); };
+$('match').onchange = mixGains;
+function seek(t) { if (!S.out) return; t = Math.min(duration() - .01, Math.max(0, t)); S.pos = t; if (S.playing) start(t); else drawWave(); }
+$('wave').onpointerdown = e => { const r = $('wave').getBoundingClientRect(); seek((e.clientX - r.left) / r.width * duration()); };
+$('wave').onkeydown = e => { const d = {ArrowLeft:-5, ArrowRight:5}[e.key]; if (d) { e.preventDefault(); seek(position() + d); } };
+let raf; function tickFrame() { cancelAnimationFrame(raf); const f = () => { drawWave(); if (S.playing) raf = requestAnimationFrame(f); }; f(); }
+
+/* ---------- drawing ---------- */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function canvas(el) { const d = window.devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight; if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) { el.width = Math.round(w * d); el.height = Math.round(h * d); } const c = el.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); return [c, w, h]; }
+let waveCache = null;
+function drawWave() {
+  if (!S.mix) return; const [c, w, h] = canvas($('wave')), ch = S.hear === 'B' && S.out ? S.out : S.mix.channels, cols = Math.floor(w / 3);
+  if (!waveCache || waveCache.ch !== ch || waveCache.cols !== cols) {
+    const n = ch[0].length, p = []; for (let x = 0; x < cols; x++) { let m = 0; for (let i = Math.floor(x * n / cols), e = Math.floor((x + 1) * n / cols); i < e; i++) { const v = Math.abs(ch[0][i]); if (v > m) m = v; } p.push(m); }
+    waveCache = {ch, cols, p};
+  }
+  const at = position() / duration(), on = css('--accent'), rest = css('--wave');
+  waveCache.p.forEach((v, x) => { const bh = Math.max(1, Math.min(1, v) * (h - 2)); c.fillStyle = x / cols < at ? on : rest; c.fillRect(x * 3, (h - bh) / 2, 2, bh); });
+  $('time').textContent = clock(position()) + ' / ' + clock(duration());
+  $('wave').setAttribute('aria-valuenow', Math.round(at * 100) || 0);
+}
+function drawEq() {
+  const [c, w, h] = canvas($('eq')); const X = f => Math.log(f / 20) / Math.log(1000) * w, Y = d => h / 2 - d / 3 * (h / 2 - 8);
+  c.font = '11px ' + css('--mono'); c.lineWidth = 1; c.strokeStyle = css('--line'); c.fillStyle = css('--dim');
+  for (const d of [-2, 0, 2]) { c.beginPath(); c.moveTo(0, Y(d)); c.lineTo(w, Y(d)); c.stroke(); c.fillText((d > 0 ? '+' : '') + d, 2, Y(d) - 3); }
+  for (const [f, t] of [[100,'100 Hz'],[1000,'1 kHz'],[10000,'10 kHz']]) { c.beginPath(); c.moveTo(X(f), 0); c.lineTo(X(f), h); c.stroke(); c.fillText(t, Math.min(X(f) + 4, w - c.measureText(t).width - 1), h - 3); }
+  if (!S.report) return;
+  const M = self.Mastering, sr = S.mix.sr, chain = S.report.bypass ? [] : M.eqChain(S.report.eq, sr);
+  if (!S.report.bypass) chain.push(M.biquad('hp', 10 + 16 * S.amount, sr, Math.SQRT1_2));
+  c.strokeStyle = css('--accent'); c.lineWidth = 2.5; c.beginPath();
+  for (let x = 0; x <= w; x += 2) { const y = Y(Math.max(-3.2, M.responseDb(chain, 20 * Math.pow(1000, x / w), sr))); x ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.stroke();
+}
+function render() {
+  const a = S.mix.a, r = S.report, f = v => v <= -69 ? 'silent' : v.toFixed(1);
+  $('l0').textContent = f(a.lufs); $('l1').textContent = f(r.lufs); $('t0').textContent = f(a.truePeak); $('t1').textContent = f(r.truePeak);
+  $('p0').textContent = a.silent ? '–' : a.plr.toFixed(1); $('p1').textContent = a.silent ? '–' : r.plr.toFixed(1);
+  const rows = [['Glue compression, loud parts', r.glue, 3, ' dB'], ['Bass control, loud parts', r.bass, 3, ' dB'], ['Limiter, deepest moment', r.limit, 8, ' dB'], ['High-frequency width added', r.width, 2, ' dB']];
+  $('meters').replaceChildren(...rows.map(([n, v, max, u]) => { const d = document.createElement('div'); d.className = 'm'; d.innerHTML = '<div><span></span><span class="mono"></span></div><div class="bar"><i></i></div>'; const s = d.querySelectorAll('span'); s[0].textContent = n; s[1].textContent = v.toFixed(1) + u; d.querySelector('i').style.width = Math.min(100, v / max * 100) + '%'; return d; }));
+  $('notes').replaceChildren(...r.notes.map(t => Object.assign(document.createElement('li'), {textContent:t})));
+  drawEq(); drawWave(); ready();
+}
+const redraw = () => { drawWave(); drawEq(); };
+addEventListener('resize', redraw);
+new MutationObserver(redraw).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+
+/* ---------- knob and loudness style ---------- */
+function drawKnob() {
+  const v = Math.round(S.amount * 100), ang = -135 + 270 * S.amount, pt = d => { const a = (d - 90) * Math.PI / 180; return (100 + 80 * Math.cos(a)).toFixed(2) + ' ' + (100 + 80 * Math.sin(a)).toFixed(2); };
+  $('arc').setAttribute('d', v ? 'M' + pt(-135) + ' A80 80 0 ' + (ang + 135 > 180 ? 1 : 0) + ' 1 ' + pt(ang) : '');
+  $('tick').setAttribute('transform', 'rotate(' + ang + ' 100 100)'); $('knobText').textContent = v; $('knob').setAttribute('aria-valuenow', v);
+}
+function setAmount(v, delay) { v = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100; if (v === S.amount) return; S.amount = v; drawKnob(); changed(delay); }
+let drag = null; const K = $('knob');
+K.onpointerdown = e => { drag = {y:e.clientY, v:S.amount}; K.setPointerCapture(e.pointerId); K.focus(); };
+K.onpointermove = e => { if (drag) setAmount(drag.v + (drag.y - e.clientY) / 220, 900); };
+K.onpointerup = K.onpointercancel = () => { drag = null; if (S.dirty) { clearTimeout(timer); timer = setTimeout(pump, 150); } };
+K.ondblclick = () => setAmount(.5, 100);
+K.onkeydown = e => { const step = {ArrowUp:.01, ArrowRight:.01, ArrowDown:-.01, ArrowLeft:-.01, PageUp:.1, PageDown:-.1}[e.key]; if (step) { e.preventDefault(); setAmount(S.amount + step, 600); } else if (e.key === 'Home') { e.preventDefault(); setAmount(0, 200); } else if (e.key === 'End') { e.preventDefault(); setAmount(1, 200); } };
+document.querySelectorAll('[data-style]').forEach(b => b.onclick = () => { S.style = b.dataset.style; document.querySelectorAll('[data-style]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('styleHint').textContent = HINT[S.style]; changed(100); });
+$('styleHint').textContent = HINT[S.style];
+
+/* ---------- export ---------- */
+function wav(ch, sr, bits, dither) {
+  const n = ch[0].length, bps = bits / 8, size = n * 2 * bps, b = new Uint8Array(44 + size), v = new DataView(b.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + size, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2 * bps, true); v.setUint16(32, 2 * bps, true); v.setUint16(34, bits, true); str(36, 'data'); v.setUint32(40, size, true);
+  const full = Math.pow(2, bits - 1); let seed = 22222, o = 44;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296; /* fixed seed: repeat exports are identical */
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) {
+    let s = ch[c][i] * full; if (dither) s += rnd() - rnd();
+    s = Math.max(-full, Math.min(full - 1, Math.round(s)));
+    for (let k = 0; k < bps; k++) b[o++] = (s >> (8 * k)) & 255;
+  }
+  return b;
+}
+/* uncompressed zip holding one file */
+function zip(name, data) {
+  const T = new Uint32Array(256).map((_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  let crc = 0xffffffff; for (let i = 0; i < data.length; i++) crc = T[(crc ^ data[i]) & 255] ^ (crc >>> 8); crc = (crc ^ 0xffffffff) >>> 0;
+  const nm = new TextEncoder().encode(name);
+  const rec = (len, fields) => { const u = new Uint8Array(len), v = new DataView(u.buffer); for (const [o, val, w] of fields) w === 2 ? v.setUint16(o, val, true) : v.setUint32(o, val, true); return u; };
+  const local = rec(30, [[0,0x04034b50],[4,20,2],[6,0x800,2],[12,33,2],[14,crc],[18,data.length],[22,data.length],[26,nm.length,2]]);
+  const central = rec(46, [[0,0x02014b50],[4,20,2],[6,20,2],[8,0x800,2],[14,33,2],[16,crc],[20,data.length],[24,data.length],[28,nm.length,2]]);
+  const end = rec(22, [[0,0x06054b50],[8,1,2],[10,1,2],[12,46 + nm.length],[16,30 + nm.length + data.length]]);
+  return new Blob([local, nm, data, central, nm, end], {type:'application/zip'});
+}
+const downloadsReady = window.claude && window.claude.use ? window.claude.use('downloads') : Promise.resolve(undefined);
+$('export').onclick = async () => {
+  const btn = $('export'), bits = +$('bits').value, base = S.mix.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-') + ' - master';
+  const data = wav(S.out, S.mix.sr, bits, bits === 16 && !S.report.bypass), info = t => $('exportInfo').textContent = t;
+  btn.disabled = true; fail('');
+  try {
+    const d = await downloadsReady;
+    if (d) { info('Preparing the file…'); await d.save({filename: base + '.zip', data: zip(base + '.wav', data)}); info('Saved. Unzip it to get the WAV.'); }
+    else if (d === undefined) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'audio/wav'})); a.download = base + '.wav'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); info('Download started.'); }
+    else fail('Saving files is not available in this view. Open the page in a desktop browser while signed in.');
+  } catch (e) { if (e.code === 'declined') info('Export cancelled.'); else fail('The export did not save. ' + (e.message || 'Try again.')); }
+  ready();
+};
+
+/* ---------- demo loop: dark and boomy on purpose ---------- */
+function demo() {
+  const sr = 44100, n = sr * 16, L = new Float32Array(n), R = new Float32Array(n), beat = 60 / 112;
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const roots = [55, 43.65, 65.41, 49]; let l1 = 0, r1 = 0, hp = 0, ph = [0,0,0,0,0,0];
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, b = t % beat, root = roots[Math.floor(t / (beat * 8)) % 4];
+    const kick = Math.sin(2 * Math.PI * (48 * b + 3.2 * (1 - Math.exp(-b * 30)))) * Math.exp(-b * 9);
+    const e = (t % (beat / 2)) / (beat / 2);
+    ph[0] += root / sr; const bass = (Math.sin(2 * Math.PI * ph[0]) + .35 * Math.sin(4 * Math.PI * ph[0])) * Math.min(1, e * 30) * (1 - .6 * e);
+    let pl = 0, pr = 0; [4, 4.8, 6].forEach((m, k) => { ph[1 + k] += root * m / sr; const s = ph[1 + k] % 1 * 2 - 1, s2 = (ph[1 + k] * 1.004) % 1 * 2 - 1; pl += s; pr += s2; });
+    l1 += .09 * (pl - l1); r1 += .09 * (pr - r1);
+    const w = rnd(), hi = w - hp; hp += .5 * (w - hp);
+    const hat = hi * Math.exp(-((t + beat / 2) % beat) * 45), sn = ((t + beat) % (beat * 2)), snare = (w * .6 + Math.sin(2 * Math.PI * 190 * sn) * .5) * Math.exp(-sn * 18);
+    const fade = Math.min(1, t * 200, (16 - t) * 200);
+    L[i] = fade * (.42 * kick + .17 * bass + .11 * l1 + .035 * hat + .12 * snare);
+    R[i] = fade * (.42 * kick + .17 * bass + .11 * r1 + .025 * hat + .12 * snare);
+  }
+  return {channels:[L, R], sr};
+}
+drawKnob();
+setMix(demo(), 'Demo loop', 'Synthesised example, so you can try the controls. Load your own mix to master it.').catch(e => fail(e.message));
+})();
+</script>
+
+</body></html>
